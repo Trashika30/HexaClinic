@@ -21,7 +21,8 @@ export function middleware(req: NextRequest) {
   try {
     const raw = Buffer.from(sessionCookie.value, "base64").toString("utf-8");
     const parsed = JSON.parse(raw);
-    if (!parsed.isLoggedIn || parsed.username !== "trashika") {
+    const allowedUsers = ["trashika", "coordinator", "nurse", "auditor"];
+    if (!parsed.isLoggedIn || !allowedUsers.includes(parsed.username)) {
       const loginUrl = new URL("/login", req.url);
       return NextResponse.redirect(loginUrl);
     }

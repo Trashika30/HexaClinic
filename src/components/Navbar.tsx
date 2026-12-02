@@ -17,6 +17,7 @@ import {
   LogIn,
   CheckCircle2,
   FlaskConical,
+  HeartPulse,
 } from "lucide-react";
 
 export default function Navbar() {
@@ -58,6 +59,7 @@ export default function Navbar() {
     { name: "Overview", href: "/", icon: Activity },
     { name: "Excel Upload", href: "/upload", icon: UploadCloud },
     { name: "Callback Worklist", href: "/worklist", icon: ListOrdered },
+    { name: "Readmission & Care Coord", href: "/readmission", icon: HeartPulse },
     { name: "Data Quality", href: "/data-quality", icon: ShieldAlert },
     { name: "Model Performance", href: "/model-performance", icon: BarChart3 },
     { name: "Email Review", href: "/email-review", icon: MailCheck },

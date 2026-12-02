@@ -1,18 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getState, updateState, addAuditLog } from "@/lib/store";
 import { getCurrentUser } from "@/lib/auth";
+import { readDb } from "@/lib/db";
 
 export async function GET() {
   const state = getState();
+  const db = readDb();
+
+  // Merge in-memory logs and persistent DB logs (deduped by id, sorted newest first)
+  const mergedMap = new Map<string, any>();
+  for (const log of state.auditLogs) mergedMap.set(log.id, log);
+  for (const log of db.auditLogs || []) {
+    if (!mergedMap.has(log.id)) mergedMap.set(log.id, log);
+  }
+
+  const combinedLogs = Array.from(mergedMap.values())
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, 200);
+
   return NextResponse.json({
-    logs: state.auditLogs,
+    logs: combinedLogs,
     settings: {
-      currentHospital: state.currentHospital,
+      currentHospital: db.hospitalName || state.currentHospital,
       isTestMode: state.isTestMode,
       emailApproved: state.emailApprovalStatus,
       emailApprovedBy: state.emailApprovedBy,
       lastUpload: state.lastUploadTimestamp,
-      lastScoring: state.lastScoredTimestamp,
+      lastScoring: db.lastScoredTimestamp || state.lastScoredTimestamp,
     },
   });
 }

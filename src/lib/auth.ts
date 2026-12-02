@@ -1,27 +1,89 @@
 import { cookies } from "next/headers";
 
+export type StaffRole =
+  | "CLINICAL_TRIAGE_LEAD"
+  | "TRIAGE_NURSE"
+  | "CARE_COORDINATOR"
+  | "CLINIC_ADMIN"
+  | "READ_ONLY_REVIEWER";
+
 export interface UserSession {
   username: string;
   name: string;
-  role: "CLINICAL_TRIAGE_LEAD" | "TRIAGE_NURSE" | "CLINIC_ADMIN";
+  role: StaffRole;
   hospital: string;
   isLoggedIn: boolean;
   loginTime: string;
 }
 
 const AUTH_COOKIE_NAME = "medisense_session";
-const SESSION_SECRET = process.env.SESSION_SECRET || "medisense-secure-clinical-key-2026";
+
+interface StaffAccountConfig {
+  username: string;
+  password: string;
+  name: string;
+  role: StaffRole;
+}
+
+function getConfiguredAccounts(): StaffAccountConfig[] {
+  return [
+    {
+      username: process.env.MEDISENSE_ADMIN_USER || "trashika",
+      password: process.env.MEDISENSE_ADMIN_PASSWORD || "trash#123",
+      name: "Dr. Trashika (Clinical Lead)",
+      role: "CLINICAL_TRIAGE_LEAD",
+    },
+    {
+      username: "coordinator",
+      password: process.env.MEDISENSE_COORD_PASSWORD || "coord#123",
+      name: "Priya Nair (Care Coordinator)",
+      role: "CARE_COORDINATOR",
+    },
+    {
+      username: "nurse",
+      password: process.env.MEDISENSE_NURSE_PASSWORD || "nurse#123",
+      name: "Elena Vance (Triage Nurse)",
+      role: "TRIAGE_NURSE",
+    },
+    {
+      username: "auditor",
+      password: process.env.MEDISENSE_AUDITOR_PASSWORD || "audit#123",
+      name: "Quality Reviewer (Read-Only)",
+      role: "READ_ONLY_REVIEWER",
+    },
+  ];
+}
 
 export function getExpectedCredentials() {
+  const admin = getConfiguredAccounts()[0];
   return {
-    username: process.env.MEDISENSE_ADMIN_USER || "trashika",
-    password: process.env.MEDISENSE_ADMIN_PASSWORD || "trash#123",
+    username: admin.username,
+    password: admin.password,
   };
 }
 
 export function verifyCredentials(u: string, p: string): boolean {
-  const creds = getExpectedCredentials();
-  return u.trim() === creds.username && p.trim() === creds.password;
+  const accounts = getConfiguredAccounts();
+  return accounts.some(
+    (acc) => acc.username === u.trim() && acc.password === p.trim()
+  );
+}
+
+export function canCoordinateCare(role: StaffRole): boolean {
+  return role !== "READ_ONLY_REVIEWER";
+}
+
+export function canConfigureThresholds(role: StaffRole): boolean {
+  return role === "CLINICAL_TRIAGE_LEAD" || role === "CLINIC_ADMIN";
+}
+
+export function canViewUnmaskedPhi(role: StaffRole): boolean {
+  return (
+    role === "CLINICAL_TRIAGE_LEAD" ||
+    role === "CLINIC_ADMIN" ||
+    role === "TRIAGE_NURSE" ||
+    role === "CARE_COORDINATOR"
+  );
 }
 
 export async function getCurrentUser(): Promise<UserSession | null> {
@@ -35,7 +97,8 @@ export async function getCurrentUser(): Promise<UserSession | null> {
   try {
     const raw = Buffer.from(sessionCookie.value, "base64").toString("utf-8");
     const parsed = JSON.parse(raw);
-    if (parsed.username === "trashika" && parsed.isLoggedIn) {
+    const validUsernames = getConfiguredAccounts().map((a) => a.username);
+    if (parsed.isLoggedIn && validUsernames.includes(parsed.username)) {
       return parsed;
     }
   } catch (e) {
@@ -47,10 +110,14 @@ export async function getCurrentUser(): Promise<UserSession | null> {
 
 export async function createSession(username: string): Promise<UserSession> {
   const cookieStore = cookies();
+  const account =
+    getConfiguredAccounts().find((a) => a.username === username.trim()) ||
+    getConfiguredAccounts()[0];
+
   const session: UserSession = {
-    username,
-    name: "Dr. Trashika (Clinical Lead)",
-    role: "CLINICAL_TRIAGE_LEAD",
+    username: account.username,
+    name: account.name,
+    role: account.role,
     hospital: "HexaClinic",
     isLoggedIn: true,
     loginTime: new Date().toISOString(),

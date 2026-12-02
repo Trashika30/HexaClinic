@@ -14,18 +14,28 @@ import {
   BarChart2,
   ShieldCheck,
   Building2,
+  HeartPulse,
+  Clock,
 } from "lucide-react";
 
 export default function OverviewPage() {
   const [data, setData] = useState<any>(null);
+  const [readmissionData, setReadmissionData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchState = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/score");
-      const json = await res.json();
+      const [scoreRes, rdmRes] = await Promise.all([
+        fetch("/api/score"),
+        fetch("/api/readmission"),
+      ]);
+      const json = await scoreRes.json();
       setData(json);
+      if (rdmRes.ok) {
+        const rdmJson = await rdmRes.json();
+        setReadmissionData(rdmJson);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -261,6 +271,67 @@ export default function OverviewPage() {
           </div>
         </div>
       )}
+
+      {/* Integrated 30-Day Hospital Readmission & Post-Discharge Care Coordination Overview */}
+      <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center border border-teal-100 shrink-0">
+              <HeartPulse className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-navy-900">
+                  30-Day Readmission Risk &amp; Post-Discharge Care Coordination
+                </h2>
+                <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 rounded-full">
+                  Prototype Rule-Based Heuristic (LACE+-Adapted)
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Estimates 0&ndash;100 post-discharge readmission risk from utilization, LOS, comorbidities, and medication complexity without fabricating missing chart fields.
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/readmission"
+            className="px-4 py-2 bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors shrink-0 self-start md:self-auto"
+          >
+            <span>Open Care Coordination Worklist</span>
+            <ArrowRight className="w-3.5 h-3.5 text-teal-300" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/70">
+            <span className="text-[10px] text-slate-500 font-bold uppercase block">Active Discharged Cohort</span>
+            <strong className="text-xl font-extrabold text-navy-900 font-mono mt-1 block">
+              {readmissionData?.summary?.active_cases ?? 0}
+            </strong>
+          </div>
+          <div className="p-3.5 bg-red-50 rounded-xl border border-red-200/80">
+            <span className="text-[10px] text-red-800 font-bold uppercase block">High Risk (&ge;{readmissionData?.thresholds?.highRiskMin ?? 60}/100)</span>
+            <strong className="text-xl font-extrabold text-red-900 font-mono mt-1 block">
+              {readmissionData?.summary?.high_risk_count ?? 0}
+            </strong>
+          </div>
+          <div className="p-3.5 bg-amber-50 rounded-xl border border-amber-200/80">
+            <span className="text-[10px] text-amber-800 font-bold uppercase flex items-center gap-1">
+              <Clock className="w-3 h-3" /> Overdue / Escalated
+            </span>
+            <strong className="text-xl font-extrabold text-amber-900 font-mono mt-1 block">
+              {(readmissionData?.summary?.overdue_count ?? 0) + (readmissionData?.summary?.escalated_count ?? 0)}
+            </strong>
+          </div>
+          <div className="p-3.5 bg-teal-50 rounded-xl border border-teal-200/80">
+            <span className="text-[10px] text-teal-800 font-bold uppercase block">Medium Risk (&ge;{readmissionData?.thresholds?.mediumRiskMin ?? 30}/100)</span>
+            <strong className="text-xl font-extrabold text-teal-900 font-mono mt-1 block">
+              {readmissionData?.summary?.medium_risk_count ?? 0}
+            </strong>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
