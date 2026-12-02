@@ -1,8 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  // Allow server actions and node process spawning for local ML execution
-  experimental: {},
+  experimental: {
+    outputFileTracingIncludes: {
+      "/api/**": ["./data/**/*", "./ml/saved_models/**/*"],
+    },
+  },
 };
 
 export default nextConfig;

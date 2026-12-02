@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
       if (!result.success) {
         return NextResponse.json(
           { success: false, error: `Patient ID '${patient_id}' not found in database.` },
-          { status: 444 }
+          { status: 404 }
         );
       }
       return NextResponse.json({

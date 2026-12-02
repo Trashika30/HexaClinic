@@ -1,4 +1,5 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import {
   ScoredPatientRecord,
@@ -18,8 +19,24 @@ import {
   sortReadmissionWorklist,
 } from "./readmission-engine";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DB_FILE = path.join(DATA_DIR, "medisense_database.json");
+const BUNDLED_DATA_DIR = path.join(process.cwd(), "data");
+const BUNDLED_DB_FILE = path.join(BUNDLED_DATA_DIR, "medisense_database.json");
+const TMP_DB_FILE = path.join(os.tmpdir(), "medisense_database.json");
+
+declare global {
+  var __medisense_db_cache: DatabaseSchema | undefined;
+}
+
+function isRunningOnVercel(): boolean {
+  return Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.NOW_REGION);
+}
+
+function getActiveDbPath(): string {
+  if (isRunningOnVercel()) {
+    return TMP_DB_FILE;
+  }
+  return BUNDLED_DB_FILE;
+}
 
 export interface DatabaseSchema {
   hospitalName: string;
@@ -35,9 +52,10 @@ export interface DatabaseSchema {
   readmissionThresholds?: ReadmissionRiskThresholds;
 }
 
-function ensureDataDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+function ensureDataDir(targetFile: string) {
+  const dir = path.dirname(targetFile);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
   }
 }
 
@@ -60,15 +78,37 @@ function getInitialDb(): DatabaseSchema {
 }
 
 export function readDb(): DatabaseSchema {
-  ensureDataDir();
-  if (!fs.existsSync(DB_FILE)) {
+  if (isRunningOnVercel() && global.__medisense_db_cache) {
+    return global.__medisense_db_cache;
+  }
+
+  const activeFile = getActiveDbPath();
+  if (isRunningOnVercel() && !fs.existsSync(activeFile) && fs.existsSync(BUNDLED_DB_FILE)) {
+    try {
+      ensureDataDir(activeFile);
+      fs.copyFileSync(BUNDLED_DB_FILE, activeFile);
+    } catch (copyErr) {
+      console.warn("Could not copy bundled DB to /tmp, reading bundled DB directly:", copyErr);
+    }
+  }
+
+  const fileToRead = fs.existsSync(activeFile)
+    ? activeFile
+    : fs.existsSync(BUNDLED_DB_FILE)
+    ? BUNDLED_DB_FILE
+    : "";
+
+  if (!fileToRead) {
     const init = getInitialDb();
     writeDb(init);
     return init;
   }
+
   try {
-    const content = fs.readFileSync(DB_FILE, "utf-8");
-    return JSON.parse(content);
+    const content = fs.readFileSync(fileToRead, "utf-8");
+    const parsed = JSON.parse(content);
+    global.__medisense_db_cache = parsed;
+    return parsed;
   } catch (err) {
     console.error("Error reading database file, resetting to clean initial DB:", err);
     const init = getInitialDb();
@@ -78,8 +118,23 @@ export function readDb(): DatabaseSchema {
 }
 
 export function writeDb(data: DatabaseSchema) {
-  ensureDataDir();
-  fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), "utf-8");
+  global.__medisense_db_cache = data;
+  const activeFile = getActiveDbPath();
+  try {
+    ensureDataDir(activeFile);
+    fs.writeFileSync(activeFile, JSON.stringify(data, null, 2), "utf-8");
+  } catch (err: any) {
+    if (err?.code === "EROFS" || err?.code === "EACCES" || err?.code === "EPERM") {
+      try {
+        ensureDataDir(TMP_DB_FILE);
+        fs.writeFileSync(TMP_DB_FILE, JSON.stringify(data, null, 2), "utf-8");
+      } catch (tmpErr) {
+        console.warn("Fallback write to /tmp failed; state kept in memory:", tmpErr);
+      }
+    } else {
+      throw err;
+    }
+  }
 }
 
 /**

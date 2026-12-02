@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
-import { getState, addAuditLog } from "@/lib/store";
+import { addAuditLog } from "@/lib/store";
+import { getActiveTop100 } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 
 export async function GET() {
   try {
     const user = await getCurrentUser();
     const actor = user?.username || "Medical Staff";
-    const state = getState();
+    const { top100: records } = getActiveTop100();
 
-    const records = state.top100Records;
     if (records.length === 0) {
       return NextResponse.json({ error: "No prioritized records to export. Please upload an Excel workbook and run scoring first." }, { status: 400 });
     }
